@@ -35,6 +35,15 @@ jobs:
           TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
           PRODUCTION_DATABASE_URL: ${{ secrets.DATABASE_URL }}
           CONFIRM_ISOLATED_TEST_DB: "YES"
+          JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
+          JWT_REFRESH_SECRET_KEY: ${{ secrets.JWT_REFRESH_SECRET_KEY }}
+          OTP_SECRET_KEY: ${{ secrets.OTP_SECRET_KEY }}
+
+          MASSIVE_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+          ALPHA_VANTAGE_API_KEY: ${{ secrets.ALPHA_VANTAGE_API_KEY }}
+
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+
         run: |
           python -m pytest Backend/tests -q
 
