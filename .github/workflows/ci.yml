@@ -60,4 +60,4 @@ jobs:
 
       - name: Check Python syntax
         run: |
-          python -m compile all -q stock_intelligence_frontend_v1
+         python -m compileall -q stock_intelligence_frontend_v1
