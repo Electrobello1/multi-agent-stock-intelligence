@@ -18,7 +18,7 @@ from Backend.api.dependencies.auth import (
     get_current_user,
     get_auth_db_factory
 )
-
+import Backend.api.security.rate_limiter as rate_limiter_module
 # ---------------------------------------------------------
 # TEST APP
 # ---------------------------------------------------------
@@ -45,7 +45,12 @@ def api_client(
         "EMAIL_VERIFICATION_ENABLED",
         False
     )
-
+    # Disable Redis-backed rate limiting for integration tests.
+    monkeypatch.setattr(
+        rate_limiter_module.redis_memory,
+        "increment_rate_limit",
+        lambda **kwargs: 1
+    )
     # -----------------------------------------------------
     # Create isolated FastAPI app
     # -----------------------------------------------------
