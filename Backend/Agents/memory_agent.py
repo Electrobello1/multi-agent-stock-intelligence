@@ -18,7 +18,8 @@ def memory_agent(
     state,
     db_factory=SessionLocal,
     redis_factory=RedisMemory,
-    embedding_factory=get_embedding_service(),
+    embedding_factory=get_embedding_service,
+
 ):
 
     user_id = state.get("user_id")
@@ -80,15 +81,11 @@ def memory_agent(
     db = db_factory()
 
     try:
-        postgres_memory = PostgresMemory(
-            db=db
-        )
+        postgres_memory = PostgresMemory(db=db)
 
         redis_memory = redis_factory()
 
-        embedding_service = (
-            embedding_factory()
-        )
+        embedding_service = embedding_factory()
 
         vector_memory = VectorMemory(
             db=db,

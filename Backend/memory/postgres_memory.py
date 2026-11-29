@@ -942,12 +942,12 @@ class PostgresMemory:
     def create_password_reset_token(
             self,
             user_id,
-            token_hash,
+            otp_hash,
             expires_at,
     ):
         reset_token = PasswordResetToken(
             user_id=user_id,
-            token_hash=token_hash,
+            otp_hash=otp_hash,
             expires_at=expires_at,
             attempts=0,
             used=False,

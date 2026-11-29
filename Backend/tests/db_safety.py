@@ -1,5 +1,5 @@
+import os
 from pathlib import Path
-
 from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
 
@@ -20,24 +20,28 @@ def supabase_project_ref(url):
 
     return None
 
-
 def get_test_database_url():
+    test_config = dotenv_values(ROOT / ".env.test")
+    production_config = dotenv_values(ROOT / ".env")
 
-    test_config = dotenv_values(
-        ROOT / ".env.test"
-    )
-
-    production_config = dotenv_values(
-        ROOT / ".env"
-    )
-
-    if test_config.get("CONFIRM_ISOLATED_TEST_DB") != "YES":
+    if (
+        os.getenv("CONFIRM_ISOLATED_TEST_DB")
+        != "YES"
+        and test_config.get("CONFIRM_ISOLATED_TEST_DB") != "YES"
+    ):
         raise RuntimeError(
             "Test database has not been explicitly confirmed."
         )
 
-    test_url = test_config.get("TEST_DATABASE_URL")
-    production_url = production_config.get("DATABASE_URL")
+    test_url = (
+        os.getenv("TEST_DATABASE_URL")
+        or test_config.get("TEST_DATABASE_URL")
+    )
+
+    production_url = (
+        os.getenv("PRODUCTION_DATABASE_URL")
+        or production_config.get("DATABASE_URL")
+    )
 
     if not test_url or not production_url:
         raise RuntimeError(
@@ -47,25 +51,15 @@ def get_test_database_url():
     test = make_url(test_url)
     production = make_url(production_url)
 
-    # Reject the same database, even if credentials differ.
-    if (
-        test.host == production.host
-        and test.database == production.database
-    ):
+    if test.host == production.host and test.database == production.database:
         raise RuntimeError(
             "Test database must be separate from production."
         )
 
-    # Also detect the same Supabase project when one URL
-    # uses the direct connection and the other uses a pooler.
     test_ref = supabase_project_ref(test)
     production_ref = supabase_project_ref(production)
 
-    if (
-        test_ref
-        and production_ref
-        and test_ref == production_ref
-    ):
+    if test_ref and production_ref and test_ref == production_ref:
         raise RuntimeError(
             "Test and production URLs point to the same Supabase project."
         )

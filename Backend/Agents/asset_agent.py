@@ -1,11 +1,15 @@
 import re
 
+
+from Backend.Routing.llm_router import LLMRouter
 from Backend.tools.asset_lookup import (
-    ProductionTickerResolver
+    ProductionTickerResolver,
+    AssetNotFoundError
 )
 
-
 resolver = ProductionTickerResolver()
+
+llm_router = LLMRouter()
 
 
 # Common company aliases
@@ -59,28 +63,52 @@ def normalize_asset_query(query: str) -> str:
         query
     )
 
-
 def asset_resolver_agent(state):
 
-    # Original user request
-    query = state["query"]
 
-    # Extract company or ticker
-    asset_query = normalize_asset_query(
-        query
-    )
+    # Asset extracted by IntentRouter
+    asset_query = state.get("asset_query")
 
-    # Resolve against the asset provider/database
-    resolved = resolver.resolve(
+    if not asset_query:
+        raise ValueError(
+            "Please specify a company name or ticker."
+        )
+
+    normalized_asset = normalize_asset_query(
         asset_query
     )
 
-    if not resolved:
-        raise ValueError(
-            f"Could not resolve asset: {asset_query}"
+    try:
+        # First try the normal asset lookup
+        resolved = resolver.resolve(
+            normalized_asset
         )
 
-    # Return only this node's update
+    except AssetNotFoundError:
+
+        # Ask the LLM for a possible correction
+        suggestion = llm_router.suggest_asset_correction(
+            normalized_asset
+        )
+
+        if suggestion:
+
+            try:
+                # Verify the suggestion against
+                # the real stock data provider
+                resolver.resolve(suggestion)
+
+            except AssetNotFoundError:
+                # LLM suggestion was not found
+                suggestion = None
+
+        # Ask the user to confirm, rather than
+        # automatically analyzing another asset.
+        raise AssetNotFoundError(
+            normalized_asset,
+            suggestion=suggestion
+        )
+
     return {
         "resolved_asset": resolved
     }

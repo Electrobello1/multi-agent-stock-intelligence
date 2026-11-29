@@ -17,7 +17,14 @@ from Backend.api.exception_handlers import (
 from Backend.api.security.security_headers import (
     SecurityHeadersMiddleware
 )
+from pathlib import Path
+from dotenv import load_dotenv
 
+# Project root: stockwebapp/
+BASE_DIR = Path(__file__).resolve().parents[2]
+
+# Load environment variables
+load_dotenv(BASE_DIR / ".env")
 
 app = FastAPI(
     title="Stock Analysis AI API",

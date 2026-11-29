@@ -48,7 +48,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES=15
 REFRESH_TOKEN_EXPIRE_DAYS=7
 
 
-EMAIL_VERIFICATION_ENABLED = False
+EMAIL_VERIFICATION_ENABLED = True
 
 
 if not JWT_SECRET_KEY:
@@ -68,6 +68,9 @@ if not JWT_REFRESH_SECRET_KEY:
 # ======================================
 
 password_hasher = PasswordHasher()
+
+
+
 
 
 class AuthService:
@@ -379,7 +382,7 @@ class AuthService:
         )
 
         # Mark user as verified
-        user = self.postgres_memory.verify_email(
+        user = self.postgres_memory.mark_user_verified(
             user.id
         )
 
@@ -732,7 +735,7 @@ class AuthService:
             self.generate_password_reset_token()
         )
 
-        token_hash = (
+        otp_hash = (
             self.hash_password_reset_token(
                 token
             )
@@ -747,11 +750,11 @@ class AuthService:
 
         self.postgres_memory.create_password_reset_token(
             user_id=user.id,
-            token_hash=token_hash,
+            otp_hash = otp_hash,
             expires_at=expires_at,
         )
 
-        self.email_service.send_password_reset_email(
+        self.email_service. send_password_reset_email(
             to_email=user.email,
             token=token,
         )
@@ -857,7 +860,7 @@ class AuthService:
 
         if not secrets.compare_digest(
                 calculated_hash,
-                reset_token.token_hash,
+                reset_token.otp_hash,
         ):
             self.postgres_memory.increment_password_reset_attempts(
                 reset_token.id

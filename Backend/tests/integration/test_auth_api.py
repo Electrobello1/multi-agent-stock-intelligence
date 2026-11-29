@@ -12,7 +12,12 @@ from Backend.database.connection import get_db
 from Backend.memory.postgres_memory import PostgresMemory
 
 import Backend.services.auth_service as auth_module
+from sqlalchemy.orm import Session, sessionmaker
 
+from Backend.api.dependencies.auth import (
+    get_current_user,
+    get_auth_db_factory
+)
 
 # ---------------------------------------------------------
 # TEST APP
@@ -54,58 +59,29 @@ def api_client(
     # -----------------------------------------------------
     # Override database dependency
     # -----------------------------------------------------
+    # -----------------------------------------------------
+    # Override database dependencies
+    # -----------------------------------------------------
 
     def override_get_db():
         yield test_db
 
+    app.dependency_overrides[get_db] = override_get_db
+
+    def override_auth_db_factory():
+        def factory():
+            return Session(
+                bind=test_db.connection(),
+                autoflush=False,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint"
+            )
+
+        return factory
+
     app.dependency_overrides[
-        get_db
-    ] = override_get_db
-
-    # -----------------------------------------------------
-    # Disable route-level rate-limit dependencies
-    #
-    # We do not want integration tests using Redis Cloud.
-    # Dependencies declared in @router.post(...,
-    # dependencies=[...]) have no parameter name.
-    # -----------------------------------------------------
-
-    def no_op_dependency():
-        return None
-
-    protected_test_paths = {
-        "/auth/login",
-        "/auth/token",
-        "/auth/register",
-    }
-
-    for route in app.routes:
-
-        if getattr(
-            route,
-            "path",
-            None
-        ) not in protected_test_paths:
-            continue
-
-        dependant = getattr(
-            route,
-            "dependant",
-            None
-        )
-
-        if dependant is None:
-            continue
-
-        for dependency in dependant.dependencies:
-
-            if (
-                dependency.name is None
-                and dependency.call is not None
-            ):
-                app.dependency_overrides[
-                    dependency.call
-                ] = no_op_dependency
+        get_auth_db_factory
+    ] = override_auth_db_factory
 
     # -----------------------------------------------------
     # Test-only protected endpoint
@@ -182,7 +158,30 @@ def api_registered_user(
     user = auth_service.register(
         **credentials
     )
+    print("EMAIL VERIFICATION ENABLED:", auth_module.EMAIL_VERIFICATION_ENABLED)
+    print("USER VERIFIED AFTER REGISTRATION:", user.is_verified)
 
+    stored_user = memory.get_user_by_email(credentials["email"])
+
+    print("USER FOUND IN DATABASE:", stored_user is not None)
+    print("STORED USER VERIFIED:", stored_user.is_verified if stored_user else None)
+
+    if stored_user:
+        print(
+            "PASSWORD MATCH:",
+            auth_service.verify_password(
+                credentials["password"],
+                stored_user.password_hash
+            )
+        )
+    try:
+        result = auth_service.login(
+            credentials["email"],
+            credentials["password"]
+        )
+        print("DIRECT LOGIN: SUCCESS")
+    except Exception as exc:
+        print("DIRECT LOGIN FAILED:", repr(exc))
     return {
         "user": user,
         **credentials
@@ -215,8 +214,10 @@ def test_json_login_endpoint(
             ),
         }
     )
-
-    assert response.status_code == 200
+    assert response.status_code == 200, (
+        f"Status: {response.status_code}, "
+        f"Response: {response.text}"
+    )
 
     body = response.json()
 

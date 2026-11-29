@@ -3,7 +3,7 @@ from Backend.models.LLM import generate_llm_response
 from Backend.Routing.intent import Intent
 
 from Backend.models.Prompts.report_prompt import (
-    REPORT_SYSTEM_PROMPT
+   REPORT_SYSTEM_PROMPT
 )
 
 from Backend.models.Prompts.conversation_prompt import (
@@ -43,8 +43,8 @@ class LLMAgent:
         if intent == Intent.REPORT:
 
             system_prompt = (
-                REPORT_SYSTEM_PROMPT
-            )
+                 REPORT_SYSTEM_PROMPT
+             )
 
             user_prompt = build_report_prompt(
                 state
@@ -60,7 +60,7 @@ class LLMAgent:
 
             system_prompt = (
                 CHAT_SYSTEM_PROMPT
-            )
+             )
 
             user_prompt = (
                 build_conversation_prompt(
@@ -89,6 +89,7 @@ class LLMAgent:
                 user_id=state.get("user_id"),
                 session_id=state.get("session_id"),
           ):
+
             response = generate_llm_response(
             system_prompt=system_prompt,
             user_prompt=user_prompt

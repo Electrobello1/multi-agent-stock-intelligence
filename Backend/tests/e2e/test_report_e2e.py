@@ -45,7 +45,9 @@ from Backend.graph.Graph import build_graph
 
 
 import Backend.api.routes as chat_route_module
-
+from Backend.api.dependencies.auth import (
+    get_auth_db_factory
+)
 
 # =========================================================
 # REDIS STUB
@@ -435,11 +437,13 @@ def test_authenticated_report_e2e(
     app.dependency_overrides[
         get_db
     ] = override_get_db
-
+    app.dependency_overrides[
+        get_auth_db_factory
+    ] = lambda: test_db_factory
     try:
 
         # =================================================
-        # IMPORTANT FIX
+
         #
         # Default TestClient host:
         #

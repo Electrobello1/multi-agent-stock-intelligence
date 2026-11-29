@@ -9,7 +9,7 @@ class ProductionTickerResolver:
 
     def __init__(self):
 
-        self.db = SessionLocal()
+
 
         # high confidence aliases
         self.aliases = {
@@ -36,105 +36,89 @@ class ProductionTickerResolver:
     # ======================================
     # MAIN RESOLVE METHOD
     # ======================================
-    def resolve(self, query):
 
+    def resolve(self, query):
         query = query.lower().strip()
 
-        # ----------------------------------
-        # 1. ALIAS MATCH
-        # ----------------------------------
-        if query in self.aliases:
+        # A fresh database session for each resolution
+        with SessionLocal() as db:
+            try:
+                # 1. Alias match
+                if query in self.aliases:
+                    ticker = self.aliases[query]
 
-            ticker = self.aliases[query]
+                    asset = (
+                        db.query(Asset)
+                        .filter(Asset.symbol == ticker)
+                        .first()
+                    )
 
-            asset = self.db.query(
-                Asset
-            ).filter(
-                Asset.symbol == ticker
-            ).first()
+                    if asset:
+                        return self.format_result(
+                            asset,
+                            confidence=100,
+                            method="alias",
+                        )
 
-            if asset:
-
-                return self.format_result(
-                    asset,
-                    confidence=100,
-                    method="alias"
+                # 2. Exact symbol match
+                symbol_match = (
+                    db.query(Asset)
+                    .filter(Asset.symbol.ilike(query))
+                    .first()
                 )
 
-        # ----------------------------------
-        # 2. EXACT SYMBOL MATCH
-        # ----------------------------------
-        symbol_match = self.db.query(
-            Asset
-        ).filter(
-            Asset.symbol.ilike(query.upper())
-        ).first()
+                if symbol_match:
+                    return self.format_result(
+                        symbol_match,
+                        confidence=98,
+                        method="exact_symbol",
+                    )
 
-        if symbol_match:
+                # 3. Exact company name match
+                exact_name = (
+                    db.query(Asset)
+                    .filter(Asset.company_name.ilike(f"%{query}%"))
+                    .first()
+                )
 
-            return self.format_result(
-                symbol_match,
-                confidence=98,
-                method="exact_symbol"
-            )
+                if exact_name:
+                    return self.format_result(
+                        exact_name,
+                        confidence=95,
+                        method="company_name",
+                    )
 
-        # ----------------------------------
-        # 3. EXACT COMPANY NAME MATCH
-        # ----------------------------------
-        exact_name = self.db.query(
-            Asset
-        ).filter(
-            Asset.company_name.ilike(f"%{query}%")
-        ).first()
+                # 4. Fuzzy match
+                all_assets = db.query(Asset).all()
 
-        if exact_name:
+                best_score = 0
+                best_asset = None
 
-            return self.format_result(
-                exact_name,
-                confidence=95,
-                method="company_name"
-            )
+                for asset in all_assets:
+                    if not asset.company_name:
+                        continue
 
-        # ----------------------------------
-        # 4. FUZZY MATCH
-        # ----------------------------------
-        all_assets = self.db.query(
-            Asset
-        ).all()
+                    score = fuzz.ratio(
+                        query,
+                        asset.company_name.lower(),
+                    )
 
-        best_score = 0
+                    if score > best_score:
+                        best_score = score
+                        best_asset = asset
 
-        best_asset = None
+                if best_score >= 70 and best_asset is not None:
+                    return self.format_result(
+                        best_asset,
+                        confidence=best_score,
+                        method="fuzzy",
+                    )
 
-        for asset in all_assets:
+                raise AssetNotFoundError(query)
 
-            if not asset.company_name:
-
-                continue
-
-            score = fuzz.ratio(
-                query,
-                asset.company_name.lower()
-            )
-
-            if score > best_score:
-
-                best_score = score
-
-                best_asset = asset
-
-        # confidence threshold
-        if best_score >= 70:
-
-            return self.format_result(
-                best_asset,
-                confidence=best_score,
-                method="fuzzy"
-            )
-
-        raise Exception(
-            f"Could not resolve asset: {query}"
-        )
+            except Exception:
+                db.rollback()
+                raise
 
     # ======================================
     # FORMAT RESULT
@@ -160,3 +144,35 @@ class ProductionTickerResolver:
 
             "resolution_method": method
         }
+
+
+
+
+class AssetNotFoundError(ValueError):
+
+    def __init__(
+        self,
+        asset_query: str,
+        suggestion: str | None = None
+    ):
+        self.asset_query = asset_query
+        self.suggestion = suggestion
+
+        message = (
+            f"I couldn't find a company or stock "
+            f"matching '{asset_query}'."
+        )
+
+        if suggestion:
+            message += (
+                f" Did you mean '{suggestion}'? "
+                f"Please confirm by asking me to "
+                f"analyse {suggestion}."
+            )
+        else:
+            message += (
+                " Please check the spelling or "
+                "enter a valid ticker symbol."
+            )
+
+        super().__init__(message)

@@ -28,7 +28,6 @@ from Backend.Agents.conversation_agent import (
     save_chat_response_agent
 )
 
-# Adjust only if your graph module has another name.
 from Backend.graph.Graph import build_graph
 
 
@@ -198,11 +197,7 @@ def test_complete_chat_memory_workflow(
     # -----------------------------------------------------
     # Real conversation-memory node
     # -----------------------------------------------------
-
-    def real_conversation_memory(
-        state
-    ):
-
+    def real_conversation_memory(state):
         return conversation_memory_agent(
             state,
             db_factory=test_db_factory,
@@ -210,7 +205,6 @@ def test_complete_chat_memory_workflow(
             embedding_factory=EmbeddingService,
             context_builder_factory=ContextBuilder
         )
-
     # -----------------------------------------------------
     # Mock ONLY the chat LLM
     # -----------------------------------------------------

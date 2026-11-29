@@ -1,38 +1,50 @@
 from Backend.Routing.intent import Intent
 from Backend.Routing.rule_router import RuleRouter
 from Backend.Routing.llm_router import LLMRouter
+from Backend.Routing.routing_result import RoutingResult
 
 
 class IntentRouter:
-    """
-    Hybrid intent router.
-
-    1. First attempts rule-based classification.
-    2. Falls back to LLM classification when uncertain.
-    """
 
     def __init__(self):
-
         self.rule_router = RuleRouter()
-
         self.llm_router = LLMRouter()
 
-    def route(
-            self,
-            message: str
-    ) -> Intent:
+    def route_request(self, message: str) -> RoutingResult:
+
+        rule_intent = self.rule_router.route(message)
+
+        # A simple analysis request:
+        # classify and extract without the LLM.
+        if rule_intent == Intent.REPORT:
+
+            asset = self.rule_router.extract_simple_asset(
+                message
+            )
+
+            if asset:
+                return RoutingResult(
+                    intent=Intent.REPORT,
+                    asset_query=asset
+                )
+
+            # Complex analysis instructions
+            # need structured LLM extraction.
+            return self.llm_router.route_request(message)
+
+        # Clear conversational or recommendation requests.
+        if rule_intent in (Intent.CHAT, Intent.RECOMMEND):
+            return RoutingResult(
+                intent=rule_intent,
+                asset_query=None
+            )
+
+        # Ambiguous requests:
+        # classify intent and extract asset together.
+        return self.llm_router.route_request(message)
+
+    def route(self, message: str) -> Intent:
         """
-        Route the user's message to the correct intent.
+        Backward-compatible intent-only interface.
         """
-
-        intent = self.rule_router.route(
-            message
-        )
-
-        if intent != Intent.UNKNOWN:
-
-            return intent
-
-        return self.llm_router.route(
-            message
-        )
+        return self.route_request(message).intent

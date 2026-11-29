@@ -1,5 +1,7 @@
 from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
+from datetime import datetime
+
 
 class RegisterRequest(BaseModel):
     username: str = Field(
@@ -49,10 +51,12 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str
+    email: EmailStr
     new_password: str = Field(
         min_length=8,
         max_length=128
     )
+
 
 
 class ChangePasswordRequest(BaseModel):
@@ -134,3 +138,17 @@ class ChatResponse(BaseModel):
     response: Optional[str] = None
 
     recommendation_candidates: Optional[list] = None
+
+
+
+
+
+class ChatHistoryMessage(BaseModel):
+    role: str
+    content: str
+    created_at: datetime | None = None
+
+
+class ChatHistoryResponse(BaseModel):
+    session_id: str
+    messages: list[ChatHistoryMessage]

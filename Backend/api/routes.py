@@ -1,5 +1,9 @@
 from typing import Annotated
-
+from Backend.api.schemas import (
+    ChatHistoryMessage,
+    ChatHistoryResponse
+)
+from Backend.tools.asset_lookup import AssetNotFoundError
 from fastapi import (
     APIRouter,
     Depends,
@@ -8,7 +12,7 @@ from fastapi import (
     status
 )
 import logging
-
+from Backend.api.dependencies.auth import get_auth_db_factory
 from Backend.utils.perf_timer import (
     timed_step
 )
@@ -18,10 +22,7 @@ from sqlalchemy.orm import Session
 from Backend.Routing.intent import Intent
 from fastapi.security import OAuth2PasswordRequestForm
 from Backend.api.dependencies.Database_connection import get_db
-from Backend.api.dependencies.auth import (
-    get_auth_service,
-    get_current_user
-)
+
 from Backend.api.schemas import (
     RegisterRequest,
     LoginRequest,
@@ -75,7 +76,12 @@ from Backend.database.analysis import Analysis
 from Backend.database.Analysis_vector import AnalysisVector
 from Backend.database.email_verification import EmailVerification
 from Backend.database.password_reset import PasswordResetToken
+from Backend.api.dependencies.auth import (
+    CurrentUserContext, get_auth_service,
+    get_current_user
+)
 
+from Backend.database.connection import SessionLocal
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
@@ -115,15 +121,23 @@ def register(
     ]
 ):
     try:
-        auth_service.register(
+        user = auth_service.register(
             username=request.username,
             email=request.email,
             password=request.password
         )
 
         return {
-            "message": "Registration successful."
+            "message": "Registration successful. Please verify your email.",
+            "email": user.email,
+            "verification_required": not user.is_verified
         }
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
 
     except ValueError as e:
         raise HTTPException(
@@ -212,6 +226,7 @@ def login(
         )
     ]
 )
+
 def refresh_token(
     request: RefreshTokenRequest,
     auth_service: Annotated[
@@ -220,8 +235,19 @@ def refresh_token(
     ]
 ):
     try:
-        return auth_service.refresh_access_token(
-            request.refresh_token
+        # Validate the refresh token and generate
+        # a new access token.
+        new_access_token = (
+            auth_service.refresh_access_token(
+                request.refresh_token
+            )
+        )
+
+        # Return the structure expected by TokenResponse.
+        return TokenResponse(
+            access_token=new_access_token,
+            refresh_token=request.refresh_token,
+            token_type="bearer"
         )
 
     except ValueError as e:
@@ -358,7 +384,9 @@ def reset_password(
     try:
         auth_service.reset_password(
             token=request.token,
-            new_password=request.new_password
+
+            new_password=request.new_password,
+            email=request.email
         )
 
         return {
@@ -574,6 +602,69 @@ def get_session(
             detail=str(e)
         )
 
+# ============================================================
+# Retrieve Chat History
+# ============================================================
+
+@session_router.get(
+    "/{session_id}/messages",
+    response_model=ChatHistoryResponse,
+    status_code=status.HTTP_200_OK,
+    dependencies=[
+        Depends(
+            rate_limit_user_ip(
+                SESSION_GET_RATE_LIMIT,
+                get_current_user
+            )
+        )
+    ]
+)
+def get_session_messages(
+    session_id: str,
+
+    current_user: Annotated[
+        CurrentUserContext,
+        Depends(get_current_user)
+    ],
+
+    postgres_memory: Annotated[
+        PostgresMemory,
+        Depends(get_postgres_memory)
+    ]
+):
+    """
+    Retrieve all messages belonging to a session.
+
+    Users can only retrieve messages from
+    sessions they own.
+    """
+
+    try:
+        # Validate ownership and retrieve messages.
+        messages = postgres_memory.get_chat_history(
+            session_id=session_id,
+            user_id=current_user.id
+        )
+
+        # Convert database records into API responses.
+        return ChatHistoryResponse(
+            session_id=session_id,
+            messages=[
+                ChatHistoryMessage(
+                    role=message.role,
+                    content=message.content,
+                    created_at=message.created_at
+                )
+                for message in messages
+            ]
+        )
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+
 
 @session_router.delete(
     "/{session_id}",
@@ -639,13 +730,10 @@ chat_router = APIRouter(
 def chat(
     request: ChatRequest,
     current_user: Annotated[
-        User,
+        CurrentUserContext,
         Depends(get_current_user)
     ],
-    postgres_memory: Annotated[
-        PostgresMemory,
-        Depends(get_postgres_memory)
-    ]
+    db_factory=Depends(get_auth_db_factory)
 ):
     try:
         # ----------------------------------------------------
@@ -660,13 +748,21 @@ def chat(
             )
 
         # ----------------------------------------------------
-        # Verify session ownership
+        # Verify session ownership using a short-lived DB
         # ----------------------------------------------------
 
-        session = postgres_memory.get_session(
-            session_id=request.session_id,
-            user_id=current_user.id
-        )
+        with db_factory() as db:
+
+            postgres_memory = PostgresMemory(db)
+
+            session = postgres_memory.get_session(
+                session_id=request.session_id,
+                user_id=current_user.id
+            )
+
+            session_id = str(session.id)
+
+        # DB session and its connection are now released.
 
         # ----------------------------------------------------
         # Build initial LangGraph state
@@ -675,7 +771,7 @@ def chat(
         initial_state = {
             "query": message,
             "user_id": str(current_user.id),
-            "session_id": str(session.id)
+            "session_id": session_id
         }
 
         # ----------------------------------------------------
@@ -683,18 +779,16 @@ def chat(
         # ----------------------------------------------------
 
         with timed_step(
-                logger,
-                "graph_total",
-                user_id=str(
-                    current_user.id
-                ),
-                session_id=str(
-                    request.session_id
-                ),
+            logger,
+            "graph_total",
+            user_id=str(current_user.id),
+            session_id=session_id
         ):
             result = graph.invoke(
                 initial_state
             )
+
+
 
         # ----------------------------------------------------
         # Get intent returned by LangGraph
@@ -764,9 +858,8 @@ def chat(
                 )
 
             return ChatResponse(
-                session_id=str(
-                    session.id
-                ),
+                session_id=session_id,
+
                 intent=intent.value,
                 response=response
             )
@@ -822,9 +915,7 @@ def chat(
                 )
 
             return ChatResponse(
-                session_id=str(
-                    session.id
-                ),
+                session_id=session_id,
                 intent=intent.value,
                 recommendation_candidates=candidates
             )
@@ -845,12 +936,17 @@ def chat(
 
     except HTTPException:
         raise
+    # Handle companies that cannot be resolved
+    except AssetNotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
 
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )
-
 
 

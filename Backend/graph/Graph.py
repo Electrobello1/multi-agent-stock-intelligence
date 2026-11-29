@@ -1,53 +1,27 @@
-from langgraph.graph import (
-    StateGraph,
-    START,
-    END
-)
+
+from typing import Literal
+
+from langgraph.graph import StateGraph, START, END
 
 from Backend.models.state import StockState
 
-from Backend.Agents.asset_agent import (
-    asset_resolver_agent
-)
-
-from Backend.Agents.market_agent import (
-    market_agent
-)
-
-from Backend.Agents.fundamental_agent import (
-    fundamentals_agent
-)
-
-from Backend.Agents.news_agent import (
-    news_agent
-)
-
-from Backend.Agents.strategy_agent import (
-    strategy_agent
-)
-
-from Backend.Agents.memory_agent import (
-    memory_agent
-)
-
-from Backend.Agents.llm_agent import (
-    LLMAgent
-)
-
-from Backend.Agents.intent_agent import (
-    intent_router_node
-)
-
+from Backend.Agents.asset_agent import asset_resolver_agent
+from Backend.Agents.market_agent import market_agent
+from Backend.Agents.fundamental_agent import fundamentals_agent
+from Backend.Agents.news_agent import news_agent
+from Backend.Agents.strategy_agent import strategy_agent
+from Backend.Agents.memory_agent import memory_agent
+from Backend.Agents.llm_agent import LLMAgent
+from Backend.Agents.intent_agent import intent_router_node
 from Backend.Agents.recommendation_agent import (
     recommendation_candidate_agent
 )
-
-from Backend.Routing.intent import Intent
-
 from Backend.Agents.conversation_agent import (
     conversation_memory_agent,
     save_chat_response_agent
 )
+
+from Backend.Routing.intent import Intent
 
 
 # ======================================
@@ -61,16 +35,14 @@ llm_agent = LLMAgent()
 # HELPER NODES
 # ======================================
 
-def report_llm_node(state):
-
+def report_llm_node(state: StockState):
     return llm_agent.run(
         state,
         Intent.REPORT
     )
 
 
-def chat_llm_node(state):
-
+def chat_llm_node(state: StockState):
     return llm_agent.run(
         state,
         Intent.CHAT
@@ -81,22 +53,45 @@ def chat_llm_node(state):
 # INTENT ROUTING
 # ======================================
 
-def route_intent(state):
+def route_intent(
+    state: StockState
+) -> Literal["report", "chat", "recommend"]:
+    """
+    Route using the structured IntentRouter result.
 
-    intent = state["intent"]
+    Accepts:
+      Intent.REPORT
+      Intent.CHAT
+      Intent.RECOMMEND
 
-    if intent == Intent.REPORT:
+    Or their string representations.
+    """
+
+    intent = state.get("intent")
+
+    if isinstance(intent, Intent):
+        intent_name = intent.name
+
+    elif isinstance(intent, str):
+        intent_name = intent.strip().upper()
+
+    else:
+        raise ValueError(
+            f"Invalid intent type: {type(intent)}"
+        )
+
+    if intent_name == "REPORT":
         return "report"
 
-    if intent == Intent.CHAT:
+    if intent_name == "CHAT":
         return "chat"
 
-    if intent == Intent.RECOMMEND:
+    if intent_name == "RECOMMEND":
         return "recommend"
 
-    raise ValueError(
-        f"Unsupported intent: {intent}"
-    )
+    # raise ValueError(
+    #     f"Unsupported intent: {intent}"
+    # )
 
 
 # ======================================
@@ -118,16 +113,10 @@ def build_graph(
     recommendation_node=recommendation_candidate_agent,
 ):
 
-    # ======================================
-    # BUILD GRAPH
-    # ======================================
-
-    workflow = StateGraph(
-        StockState
-    )
+    workflow = StateGraph(StockState)
 
     # ======================================
-    # NODES
+    # REGISTER NODES
     # ======================================
 
     workflow.add_node(
@@ -191,7 +180,7 @@ def build_graph(
     )
 
     # ======================================
-    # START
+    # START -> INTENT ROUTER
     # ======================================
 
     workflow.add_edge(
@@ -200,7 +189,7 @@ def build_graph(
     )
 
     # ======================================
-    # INTENT ROUTING
+    # CONDITIONAL INTENT ROUTING
     # ======================================
 
     workflow.add_conditional_edges(
@@ -214,9 +203,13 @@ def build_graph(
     )
 
     # ======================================
-    # REPORT FAN-OUT
+    # REPORT PIPELINE
     # ======================================
 
+    # Asset Resolver receives asset_query
+    # from the graph state.
+
+    # Parallel analysis agents.
     workflow.add_edge(
         "asset_resolver",
         "market"
@@ -232,13 +225,7 @@ def build_graph(
         "news"
     )
 
-    # ======================================
-    # REPORT FAN-IN
-    #
-    # Strategy runs only after ALL THREE:
-    # market + fundamentals + news
-    # ======================================
-
+    # Wait for all three agents.
     workflow.add_edge(
         [
             "market",
@@ -247,10 +234,6 @@ def build_graph(
         ],
         "strategy"
     )
-
-    # ======================================
-    # FINAL REPORT PIPELINE
-    # ======================================
 
     workflow.add_edge(
         "strategy",
@@ -268,7 +251,7 @@ def build_graph(
     )
 
     # ======================================
-    # CHAT FLOW
+    # CHAT PIPELINE
     # ======================================
 
     workflow.add_edge(
@@ -287,7 +270,7 @@ def build_graph(
     )
 
     # ======================================
-    # RECOMMENDATION FLOW
+    # RECOMMENDATION PIPELINE
     # ======================================
 
     workflow.add_edge(
@@ -296,7 +279,7 @@ def build_graph(
     )
 
     # ======================================
-    # COMPILE
+    # COMPILE GRAPH
     # ======================================
 
     return workflow.compile()

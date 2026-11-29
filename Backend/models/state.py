@@ -1,8 +1,11 @@
-from typing import TypedDict, Optional, List, Any
+from typing import TypedDict, Optional, List, Any,NotRequired
 
 
 class StockState(TypedDict, total=False):
 
+
+    # Inside your existing StockState definition:
+    asset_query: NotRequired[str | None]
     # -----------------------------------
     # USER INPUT
     # -----------------------------------

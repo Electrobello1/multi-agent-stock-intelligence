@@ -53,11 +53,15 @@ The report should contain the following sections.
 Provide a concise overview of the company.
 
 # Technical Analysis
-state the current price and sumarize the historical price. make sure it is concise.
-Interpret:
+Use the latest available closing price and its date.
 
-- RSI
-- MACD
+Analyze the supplied historical closing prices
+alongside RSI and MACD and explain what they mean.
+
+Do not invent missing market data.
+Do not describe a historical close as a live quote.
+
+
 
 Explain what they indicate.
 

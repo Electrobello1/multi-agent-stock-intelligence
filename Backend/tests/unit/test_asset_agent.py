@@ -21,7 +21,7 @@ def test_asset_resolver_returns_correct_key(
     )
 
     state = {
-        "query": "TSLA"
+        "asset_query": "TSLA"
     }
 
     result = asset_agent.asset_resolver_agent(
@@ -47,7 +47,7 @@ def test_asset_agent_preserves_original_state(
     )
 
     state = {
-        "query": "TSLA",
+        "asset_query": "TSLA",
         "user_id": "123"
     }
 
@@ -55,7 +55,7 @@ def test_asset_agent_preserves_original_state(
         state
     )
 
-    assert state["query"] == "TSLA"
+    assert state["asset_query"] == "TSLA"
 
     assert state["user_id"] == "123"
 

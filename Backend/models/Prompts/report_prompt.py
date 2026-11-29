@@ -28,6 +28,7 @@ Do not omit important risks.
 
 Provide balanced analysis.
 
+
 The final recommendation must be one of:
 
 - Strong Buy
@@ -37,5 +38,6 @@ The final recommendation must be one of:
 - Strong Sell
 
 Always justify the recommendation.
+make sure total report is not more than 400 words.
 """
 )

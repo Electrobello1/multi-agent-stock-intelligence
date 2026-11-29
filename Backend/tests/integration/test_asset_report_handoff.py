@@ -13,7 +13,7 @@ from Backend.Agents import asset_agent
 
 class StockStateForTest(TypedDict, total=False):
 
-    query: str
+    asset_query: str
 
     resolved_asset: dict
 
@@ -29,7 +29,7 @@ def test_asset_to_report_handoff(
     monkeypatch.setattr(
         asset_agent.resolver,
         "resolve",
-        lambda query: {
+        lambda asset_query: {
             "ticker": "TSLA",
             "company_name": "Tesla, Inc."
         }
@@ -83,12 +83,12 @@ def test_asset_to_report_handoff(
     # Executegraph.
     result = graph.invoke(
         {
-            "query": "TSLA"
+            "asset_query": "TSLA"
         }
     )
 
     # Validate state handoff.
-    assert result["query"] == "TSLA"
+    assert result["asset_query"] == "TSLA"
 
     assert result["resolved_asset"]["ticker"] == "TSLA"
 

@@ -281,8 +281,8 @@ SESSION_DELETE_RATE_LIMIT = RateLimitPolicy(
 
 CHAT_RATE_LIMIT = RateLimitPolicy(
     name="chat",
-    limit=20,
-    #limit=200,
+    #limit=20,
+    limit=200,
     window_seconds=60
 )
 

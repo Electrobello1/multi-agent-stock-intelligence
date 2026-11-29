@@ -1,8 +1,10 @@
 import os
 
-import resend
+from html import escape
+from urllib.parse import urlencode, urljoin
 
 from dotenv import load_dotenv
+from sendbyte import SendByte
 
 
 load_dotenv()
@@ -13,16 +15,25 @@ class EmailService:
     def __init__(self):
 
         self.api_key = os.getenv(
-            "RESEND_API_KEY"
+            "SENDBYTE_API_KEY"
         )
 
         self.from_email = os.getenv(
             "EMAIL_FROM"
         )
 
+        self.frontend_url = os.getenv(
+            "FRONTEND_URL"
+        )
+
+        self.password_reset_path = os.getenv(
+            "PASSWORD_RESET_PATH",
+            "/reset-password"
+        )
+
         if not self.api_key:
             raise RuntimeError(
-                "RESEND_API_KEY is not configured."
+                "SENDBYTE_API_KEY is not configured."
             )
 
         if not self.from_email:
@@ -30,8 +41,14 @@ class EmailService:
                 "EMAIL_FROM is not configured."
             )
 
-        resend.api_key = self.api_key
+        # Initialise SendByte client
+        self.client = SendByte(
+            self.api_key
+        )
 
+    # =====================================
+    # GENERAL EMAIL
+    # =====================================
     def send_email(
         self,
         to_email: str,
@@ -39,7 +56,7 @@ class EmailService:
         html: str
     ):
         """
-        Send a transactional email through Resend.
+        Send a transactional email through SendByte.
         """
 
         if not to_email:
@@ -59,13 +76,11 @@ class EmailService:
 
         try:
 
-            response = resend.Emails.send(
-                {
-                    "from": self.from_email,
-                    "to": [to_email],
-                    "subject": subject,
-                    "html": html
-                }
+            response = self.client.emails.send(
+                from_=self.from_email,
+                to=to_email,
+                subject=subject,
+                html=html
             )
 
             return response
@@ -73,9 +88,12 @@ class EmailService:
         except Exception as e:
 
             raise RuntimeError(
-                f"Failed to send email: {e}"
+                f"Failed to send email through SendByte: {e}"
             ) from e
 
+    # =====================================
+    # EMAIL VERIFICATION OTP
+    # =====================================
     def send_verification_otp(
         self,
         to_email: str,
@@ -87,6 +105,8 @@ class EmailService:
 
         subject = "Verify your email"
 
+        safe_otp = escape(str(otp))
+
         html = f"""
         <html>
             <body>
@@ -96,7 +116,7 @@ class EmailService:
                     Your verification code is:
                 </p>
 
-                <h1>{otp}</h1>
+                <h1>{safe_otp}</h1>
 
                 <p>
                     This code expires in 10 minutes.
@@ -105,6 +125,11 @@ class EmailService:
                 <p>
                     If you did not create this account,
                     you can ignore this email.
+                </p>
+
+                <p>
+                    Regards,<br>
+                    FinPilot Team
                 </p>
             </body>
         </html>
@@ -116,18 +141,38 @@ class EmailService:
             html=html
         )
 
+    # =====================================
+    # PASSWORD RESET EMAIL
+    # =====================================
     def send_password_reset_email(
-            self,
-            to_email: str,
-            token: str,
+        self,
+        to_email: str,
+        token: str
     ):
         """
         Send a password-reset email.
         """
 
-        reset_url = (
-            f"http://localhost:3000/reset-password" ## replace with front end password reset page
-            f"?email={to_email}&token={token}"
+        if not self.frontend_url:
+            raise RuntimeError(
+                "FRONTEND_URL is not configured."
+            )
+
+        reset_page = urljoin(
+            self.frontend_url.rstrip("/") + "/",
+            self.password_reset_path.lstrip("/")
+        )
+
+        query_params = urlencode({
+            "email": to_email,
+            "token": token
+        })
+
+        reset_url = f"{reset_page}?{query_params}"
+
+        safe_reset_url = escape(
+            reset_url,
+            quote=True
         )
 
         subject = "Reset your password"
@@ -146,7 +191,7 @@ class EmailService:
                 </p>
 
                 <p>
-                    <a href="{reset_url}">
+                    <a href="{safe_reset_url}">
                         Reset Password
                     </a>
                 </p>
@@ -159,6 +204,11 @@ class EmailService:
                     If you did not request a password reset,
                     you can ignore this email.
                 </p>
+
+                <p>
+                    Regards,<br>
+                    FinPilot Team
+                </p>
             </body>
         </html>
         """
@@ -166,5 +216,5 @@ class EmailService:
         return self.send_email(
             to_email=to_email,
             subject=subject,
-            html=html,
+            html=html
         )

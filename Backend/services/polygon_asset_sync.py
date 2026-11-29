@@ -2,11 +2,11 @@ import os
 import time
 import requests
 
-from dotenv import load_dotenv
+
 
 from Backend.database.connection import SessionLocal
 from Backend.database.Asset_table import Asset
-
+from dotenv import load_dotenv
 
 load_dotenv()
 

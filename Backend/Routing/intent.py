@@ -12,4 +12,4 @@ class Intent(Enum):
 
     RECOMMEND = "recommend"
 
-    UNKNOWN = "unknown"
+    # UNKNOWN = "unknown"
