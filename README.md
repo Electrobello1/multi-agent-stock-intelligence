@@ -7,6 +7,36 @@ The system combines deterministic financial-data processing with agentic orchest
 Unlike a simple chatbot that sends every request directly to an LLM, this application routes user requests through specialized workflows and agents based on intent.
 
 ---
+## Live Deployment
+
+The system is deployed and publicly accessible through AWS Lightsail.
+
+**Live Application:** [https://fintechpilot.space](https://fintechpilot.space)
+
+**Alternative URL:** [https://www.fintechpilot.space](https://www.fintechpilot.space)
+
+### Application Preview
+
+![FinPilot Authentication page](screenshots/finpilot-dashboard.png)
+
+![FinPilot chat page](screenshots/finpilot2.png)
+
+### Deployment Infrastructure
+
+- **Cloud Provider:** AWS Lightsail
+- **Operating System:** Ubuntu 24.04 LTS
+- **Web Server / Reverse Proxy:** Nginx
+- **Application Server:** Uvicorn (FastAPI)
+- **Frontend:** Streamlit
+- **Process Management:** systemd
+- **HTTPS:** Let's Encrypt SSL certificate
+- **Database:** Supabase PostgreSQL
+
+### Deployment Architecture
+
+Nginx acts as a reverse proxy, handling incoming HTTPS requests and forwarding them to the Streamlit frontend.
+
+The Streamlit frontend communicates with the FastAPI backend through localhost. Both application services are managed by systemd and configured to restart automatically if they fail or when the server reboots.
 
 ## Table of Contents
 
