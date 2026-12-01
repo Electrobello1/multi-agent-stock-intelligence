@@ -17,9 +17,9 @@ The system is deployed and publicly accessible through AWS Lightsail.
 
 ### Application Preview
 
-![FinPilot Authentication page](screenshots/finpilot-dashboard.png)
+![FinPilot Authentication page](finpilot-dashboard.png)
 
-![FinPilot chat page](screenshots/finpilot2.png)
+![FinPilot chat page](finpilot2.png)
 
 ### Deployment Infrastructure
 
